@@ -1,0 +1,62 @@
+<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>මගේ දිනපොත</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#1f4d46">
+<style>
+:root{--bg:#eef3f1;--p:#fff;--ink:#14282a;--g:#1f4d46;--l:#c5d8d3;--red:#b3362b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c1c;--p:#172827;--ink:#e6f0ed;--g:#6fc2ad;--l:#31494a;--red:#ff8d80;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans Sinhala",system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:14px}h1{font-size:1.5rem;color:var(--g);margin:4px 0}h2{font-size:1.05rem;margin:22px 0 6px;color:var(--g)}
+input,textarea,select,button{font:inherit;color:inherit;background:var(--p);border:1px solid var(--l);border-radius:8px;padding:8px;min-width:0}
+button{cursor:pointer}.r{display:flex;gap:6px;margin:6px 0;align-items:center}.r>.f{flex:1}
+textarea{width:100%;min-height:240px;line-height:32px;background:repeating-linear-gradient(transparent 0 31px,var(--l) 31px 32px) local,var(--p)}
+.in{color:var(--g)}.out{color:var(--red)}audio{width:100%}
+</style></head><body><main>
+<h1>මගේ දිනපොත</h1>
+<input type="search" id="q" placeholder="වචනයක් හොයන්න" style="width:100%"><div id="res"></div>
+<div class="r"><button id="prev" aria-label="කලින් දවස">‹</button><input type="date" id="date" class="f"><button id="next" aria-label="ඊළඟ දවස">›</button></div>
+<div class="r"><label class="f"><input type="checkbox" id="si" checked> Singlish → සිංහල</label><button id="talk">🎤 කියලා ලියන්න</button></div>
+<textarea id="text" data-si placeholder="අද මොනවද කළේ? (mama ada gedara giya)"></textarea>
+<div class="r"><button id="rec" class="f">⏺ හඬ සටහනක් ගන්න</button></div><div id="clips"></div>
+<h2>ආදායම් සහ වියදම්</h2>
+<div class="r"><select id="type"><option value="out">වියදම</option><option value="in">ආදායම</option></select><input id="amt" type="number" inputmode="decimal" placeholder="රු." class="f"></div>
+<div class="r"><input id="note" data-si class="f" placeholder="මොකටද?"><button id="add">එකතු කරන්න</button></div>
+<div id="money"></div><p id="sum"></p>
+<h2>Backup</h2><div class="r"><button id="exp">Backup එක බාගන්න</button><label>ආපහු දාන්න <input type="file" id="imp" accept=".json"></label></div>
+</main><script src="tr.js"></script><script>
+const $=id=>document.getElementById(id);let db,day,mr;
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const store=m=>db.transaction('days',m).objectStore('days');
+const all=()=>req(store('readonly').getAll());
+const save=(d=day)=>req(store('readwrite').put(d)).catch(()=>alert('Save වුණේ නැහැ. Phone එකේ ඉඩ බලන්න.'));
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;return e};
+const rs=n=>'රු. '+n.toLocaleString('en-LK');
+const total=(list,t)=>list.filter(m=>m.type===t).reduce((a,m)=>a+m.amt,0);
+async function load(date){day=await req(store('readonly').get(date))||{date,text:'',money:[],audio:[]};$('date').value=date;$('text').value=day.text;draw()}
+function del(list,i){const b=el('button','✕');b.setAttribute('aria-label','මකන්න');b.onclick=async()=>{if(!confirm('මකන්නද?'))return;list.splice(i,1);await save();draw()};return b}
+async function draw(){
+$('money').replaceChildren(...day.money.map((m,i)=>{const r=el('div','','r');r.append(el('span',m.note||'—','f'),el('b',(m.type==='in'?'+ ':'− ')+rs(m.amt),m.type),del(day.money,i));return r}));
+$('clips').replaceChildren(...day.audio.map((blob,i)=>{const r=el('div','','r'),a=el('audio','','f');a.controls=true;a.src=URL.createObjectURL(blob);r.append(a,del(day.audio,i));return r}));
+const month=(await all()).filter(d=>d.date.slice(0,7)===day.date.slice(0,7)).flatMap(d=>d.money);
+const line=(n,l)=>`${n}: ආදායම ${rs(total(l,'in'))}, වියදම ${rs(total(l,'out'))}, ඉතිරිය ${rs(total(l,'in')-total(l,'out'))}`;
+$('sum').innerText=line('මේ දවස',day.money)+'\n'+line('මේ මාසය',month)}
+// convert the Latin word just finished by space, enter or punctuation
+document.querySelectorAll('[data-si]').forEach(box=>{
+box.addEventListener('input',e=>{if($('si').checked){const p=box.selectionStart,m=box.value.slice(0,p).match(/([A-Za-z]+)([\s.,!?])$/);if(m){const s=p-m[0].length,n=word(m[1])+m[2];box.setRangeText(n,s,p,'end')}}if(box.id==='text'){day.text=box.value;save()}});
+box.addEventListener('blur',()=>{if($('si').checked)box.value=box.value.replace(/[A-Za-z]+$/,word);if(box.id==='text'&&day.text!==box.value){day.text=box.value;save()}})});
+$('date').onchange=e=>e.target.value&&load(e.target.value);
+const step=n=>{const d=new Date(day.date+'T12:00');d.setDate(d.getDate()+n);load(iso(d))};$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('add').onclick=async()=>{const amt=Number($('amt').value);if(!(amt>0))return alert('ගාණ ලියන්න');const note=$('si').checked?toSi($('note').value):$('note').value;day.money.push({type:$('type').value,amt,note});await save();$('amt').value=$('note').value='';draw()};
+$('q').oninput=async()=>{let q=$('q').value.trim();if(!q)return $('res').replaceChildren();const s=toSi(q);
+const hit=(await all()).filter(d=>[d.date,d.text,...d.money.map(m=>m.note)].some(t=>t.includes(q)||t.includes(s.replace(/්$/,'')))).reverse();
+$('res').replaceChildren(...(hit.length?hit.map(d=>{const b=el('button',d.date+'  '+d.text.slice(0,40));b.style.cssText='width:100%;text-align:left';b.onclick=()=>{load(d.date);$('q').value='';$('res').replaceChildren()};return b}):[el('p','මුකුත් හම්බුණේ නැහැ')]))};
+const lock=v=>['date','prev','next','q'].forEach(i=>$(i).disabled=v);
+$('rec').onclick=async()=>{if(mr)return mr.stop();try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];mr=new MediaRecorder(s);mr.ondataavailable=e=>parts.push(e.data);
+mr.onstop=async()=>{s.getTracks().forEach(t=>t.stop());day.audio.push(new Blob(parts,{type:mr.mimeType}));mr=null;lock(false);$('rec').textContent='⏺ හඬ සටහනක් ගන්න';await save();draw()};mr.start();lock(true);$('rec').textContent='⏹ නවත්වන්න'}catch{alert('Mic permission එක Allow කරන්න')}};
+$('talk').onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R||!navigator.onLine)return alert('මේකට internet සහ support කරන browser එකක් (Chrome) ඕන. Offline නම් හඬ සටහනක් ගන්න.');const r=new R(),target=day;r.lang='si-LK';
+r.onresult=e=>{target.text+=(target.text?' ':'')+e.results[0][0].transcript;if(target===day)$('text').value=day.text;save(target)};r.onerror=()=>alert('ඇහුණේ නැහැ. ආයෙ උත්සාහ කරන්න.');r.start()};
+const toURL=b=>new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result);f.readAsDataURL(b)});
+$('exp').onclick=async()=>{const d=await all();for(const x of d)x.audio=await Promise.all(x.audio.map(toURL));const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='diary-backup-'+iso(new Date())+'.json';a.click()};
+$('imp').onchange=async e=>{try{if(!confirm('Backup එකේ තියෙන දවස්, දැනට තියෙන ඒවා උඩින් ලියවෙනවා. හරිද?'))return;for(const x of JSON.parse(await e.target.files[0].text())){x.audio=await Promise.all(x.audio.map(async u=>(await fetch(u)).blob()));await save(x)}load(day.date)}catch{alert('Backup file එක කියවන්න බැහැ')}};
+const o=indexedDB.open('diary',1);o.onupgradeneeded=()=>o.result.createObjectStore('days',{keyPath:'date'});o.onsuccess=()=>{db=o.result;load(iso(new Date()))};
+navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js');
+</script></body></html>
